@@ -1,0 +1,14 @@
+# В контекст сборки попадает только исходный код: без БД, рабочих файлов, .env и секретов.
+*
+!go.mod
+!go.sum
+!cmd/
+!internal/
+!migrations/
+!web/
+web/tests/
+cmd/**/var/
+**/*_test.go
+**/*.db
+**/*.db-*
+**/.maintenance.lock

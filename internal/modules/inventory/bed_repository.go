@@ -35,7 +35,7 @@ func (r *Repository) InsertBedChange(ctx context.Context, actor, action, basis s
 }
 
 func (r *Repository) BedHistory(ctx context.Context, bedID string) ([]BedChange, error) {
-	rows, err := r.db.QueryContext(ctx, `SELECT id, version, action, old_status, new_status, basis, actor_id, occurred_at
+	rows, err := r.db.QueryContext(ctx, `SELECT id, version, action, old_status, new_status, basis, COALESCE(actor_id,system_actor), occurred_at
         FROM inventory_bed_history WHERE bed_id = ? ORDER BY version DESC`, bedID)
 	if err != nil {
 		return nil, err

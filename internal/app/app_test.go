@@ -35,6 +35,8 @@ func TestRoutesAndDatabaseFailure(t *testing.T) {
 		{"GET", "/healthz", 200, "application/json", `{"status":"ok"}`},
 		{"HEAD", "/", 200, "text/html", ""},
 		{"GET", "/static/app.css", 200, "text/css", ":root"},
+		{"GET", "/static/logo.png", 200, "image/png", ""},
+		{"GET", "/", 200, "text/html", `src="/static/logo.png"`},
 		{"GET", "/missing", 404, "text/html", "Страница не найдена"},
 		{"GET", "/static/", 404, "text/html", "Страница не найдена"},
 		{"POST", "/", 405, "text/html", "Метод не поддерживается"},

@@ -40,7 +40,14 @@ func (h *WorkflowHandler) Detail(staff bool) http.Handler {
 			return
 		}
 
-		v := view{Application: data.Application, History: data.History, Documents: data.Documents, Reviews: data.Reviews, Snapshots: data.Snapshots, Checks: data.Checks, Staff: staff, Consent: data.Consent}
+		v := view{CanReview: data.CanReview, Application: data.Application, History: data.History, Documents: data.Documents, Reviews: data.Reviews, Snapshots: data.Snapshots, Checks: data.Checks, Staff: staff, Consent: data.Consent}
+		if !staff {
+			v.Placement, err = h.s.PlacementStatus(r.Context(), actor, data.Application.ID)
+			if err != nil {
+				h.fail(w, r, err)
+				return
+			}
+		}
 		h.render(w, r, "Заявление", "application_detail", v, "", 200)
 	})
 }
@@ -194,7 +201,7 @@ func (h *WorkflowHandler) ReadNotification(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	id, err := strconv.ParseInt(strings.TrimSpace(r.PathValue("notificationID")), 10, 64)
-	if err != nil || id < 1 {
+	if err != nil || id == 0 {
 		h.fail(w, r, ErrNotFound)
 		return
 	}

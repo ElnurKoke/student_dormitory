@@ -1,0 +1,45 @@
+name: student-dormitory
+services:
+  app:
+    build:
+      context: .
+      target: runtime
+    image: student-dormitory:local
+    container_name: student-dormitory-app
+    restart: unless-stopped
+    # По умолчанию сайт доступен только с этого компьютера.
+    ports:
+      - "${APP_BIND:-127.0.0.1}:${APP_PORT:-8080}:8080"
+    environment:
+      # Пути и адрес внутри контейнера фиксированы и не берутся из локального .env.
+      HTTP_ADDR: "0.0.0.0:8080"
+      DATABASE_PATH: /data/dormitory.db
+      FILES_DIR: /data/files
+      DEV_USERS_FILE: /data/dev-users.txt
+      APP_ENV: ${APP_ENV:-development}
+      DEV_LOGIN_ENABLED: ${DEV_LOGIN_ENABLED:-false}
+      SESSION_TTL: ${SESSION_TTL:-8h}
+      SHUTDOWN_TIMEOUT: ${SHUTDOWN_TIMEOUT:-10s}
+      BOOKING_DURATION: ${BOOKING_DURATION:-48h}
+      BOOKING_WARNING: ${BOOKING_WARNING:-6h}
+      BOOKING_EXTENSION: ${BOOKING_EXTENSION:-24h}
+      # Вход с ЭЦП в контейнере не настроен: NCANode по HTTP допускается только через loopback.
+      NCANODE_URL: ""
+    volumes:
+      - dormitory_data:/data
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    # Больше SHUTDOWN_TIMEOUT, чтобы сервер успел завершить активные запросы.
+    stop_grace_period: 20s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+volumes:
+  dormitory_data:

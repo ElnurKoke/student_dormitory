@@ -180,6 +180,20 @@ func (s *Service) Navigation(ctx context.Context, userID string) (Navigation, er
 		return Navigation{}, err
 	}
 	nav := Navigation{CanReviewApplications: canReviewApplications, CanAssignApplications: canAssignApplications, CanUseApplications: canUseApplications, User: user, Roles: roles, DormitoryIDs: dormitories, CanReadUsers: canReadUsers}
+	for _, flag := range []struct {
+		permission string
+		value      *bool
+	}{{"commission.vote", &nav.CanVoteCommission}, {"commission.manage", &nav.CanManageCommission}} {
+		*flag.value, err = s.repo.allowed(ctx, userID, flag.permission, "")
+		if err != nil {
+			return Navigation{}, err
+		}
+	}
+	bookingScopes, err := s.repo.assignedDormitories(ctx, userID, "bookings.manage")
+	if err != nil {
+		return Navigation{}, err
+	}
+	nav.CanManageBookings = len(bookingScopes) > 0
 	nav.UnreadRoleNotifications, err = s.repo.unreadRoleNotifications(ctx, userID)
 	if err != nil {
 		return Navigation{}, err

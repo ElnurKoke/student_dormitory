@@ -21,6 +21,9 @@ type Handler struct {
 func NewHandler(s *Service, a ActorSource, r *httpserver.Renderer) *Handler { return &Handler{s, a, r} }
 
 type view struct {
+	CanReview             bool
+	CreateKey             string
+	Placement             PlacementStatus
 	Documents             []Document
 	Reviews               []Review
 	Snapshots             []Snapshot
@@ -124,7 +127,12 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, err)
 		return
 	}
-	h.render(w, r, "Мои заявления", "applications", view{Applications: items}, "", 200)
+	key, err := newID()
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	h.render(w, r, "Мои заявления", "applications", view{Applications: items, CreateKey: key}, "", 200)
 }
 func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 	actor, err := h.actor.ActorID(r)
@@ -132,12 +140,16 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, err)
 		return
 	}
-	a, err := h.s.Create(r.Context(), actor)
+	a, err := h.s.CreateWithKey(r.Context(), actor, r.PostForm.Get("create_key"))
 	if err != nil {
 		h.fail(w, r, err)
 		return
 	}
-	http.Redirect(w, r, a.URL()+"/edit", 303)
+	target := a.URL()
+	if a.Editable() {
+		target += "/edit"
+	}
+	http.Redirect(w, r, target, 303)
 }
 func (h *Handler) Detail(w http.ResponseWriter, r *http.Request) {
 	actor, err := h.actor.ActorID(r)

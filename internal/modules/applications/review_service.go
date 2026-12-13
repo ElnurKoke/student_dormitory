@@ -79,6 +79,7 @@ func (s *ReviewService) Assign(ctx context.Context, actor, id, reviewer string, 
 
 // Workspace is only constructed after checking ownership or current assignment.
 type Workspace struct {
+	CanReview   bool
 	Application Application
 	Consent     Consent
 	History     []Change
@@ -109,6 +110,17 @@ func (s *Service) Workspace(ctx context.Context, actor, id string, staff bool) (
 			return err
 		}
 		out.Application = a
+		if staff && a.ProcessOpen {
+			out.CanReview = a.Status == UnderReview
+			if a.Status == Verified {
+				_, caseErr := r.CurrentCase(ctx, a.ID)
+				if errors.Is(caseErr, ErrNotFound) {
+					out.CanReview = true
+				} else if caseErr != nil {
+					return caseErr
+				}
+			}
+		}
 		consentVersion := a.ConsentVersion
 		if consentVersion == "" || (!staff && a.Status == NeedsInformation) {
 			consentVersion = ConsentVersion
@@ -168,8 +180,15 @@ func (s *ReviewService) Review(ctx context.Context, actor, id, result, comment s
 		if err != nil {
 			return audit.Event{}, err
 		}
-		if a.Status != UnderReview || a.Version != version {
+		if !a.ProcessOpen || (a.Status != UnderReview && !(a.Status == Verified && result == "needs_information")) || a.Version != version {
 			return audit.Event{}, ErrConflict
+		}
+		if a.Status == Verified {
+			if _, err := r.CurrentCase(ctx, a.ID); err == nil {
+				return audit.Event{}, ErrConflict
+			} else if !errors.Is(err, ErrNotFound) {
+				return audit.Event{}, err
+			}
 		}
 		if err := validate(input(a.Fields), true); err != nil {
 			return audit.Event{}, err
@@ -189,6 +208,9 @@ func (s *ReviewService) Review(ctx context.Context, actor, id, result, comment s
 			return audit.Event{}, err
 		}
 		if err := r.AddHistoryAs(ctx, a, actor, action, at, comment, result); err != nil {
+			return audit.Event{}, err
+		}
+		if err := r.RefreshRankings(ctx, a.AcademicYear); err != nil {
 			return audit.Event{}, err
 		}
 		if err := r.Notify(ctx, a, action, at); err != nil {

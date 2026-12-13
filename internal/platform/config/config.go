@@ -14,16 +14,17 @@ import (
 )
 
 type Config struct {
-	HTTPAddr        string
-	DatabasePath    string
-	FilesDir        string
-	ShutdownTimeout time.Duration
-	AppEnv          string
-	DevLoginEnabled bool
-	DevUsersFile    string
-	SessionTTL      time.Duration
-	NCANodeURL      string
-	EDSOrigin       string
+	HTTPAddr                                          string
+	DatabasePath                                      string
+	FilesDir                                          string
+	ShutdownTimeout                                   time.Duration
+	AppEnv                                            string
+	DevLoginEnabled                                   bool
+	DevUsersFile                                      string
+	SessionTTL                                        time.Duration
+	NCANodeURL                                        string
+	EDSOrigin                                         string
+	BookingDuration, BookingWarning, BookingExtension time.Duration
 }
 
 func Load() (Config, error) {
@@ -76,12 +77,27 @@ func load(lookup func(string) (string, bool)) (Config, error) {
 	if err != nil {
 		return Config{}, fmt.Errorf("SESSION_TTL must be a duration")
 	}
+	for _, setting := range []struct {
+		key, fallback string
+		target        *time.Duration
+	}{
+		{"BOOKING_DURATION", "48h", &cfg.BookingDuration}, {"BOOKING_WARNING", "6h", &cfg.BookingWarning}, {"BOOKING_EXTENSION", "24h", &cfg.BookingExtension},
+	} {
+		*setting.target, err = time.ParseDuration(value(setting.key, setting.fallback))
+		if err != nil || *setting.target < time.Second {
+			return Config{}, fmt.Errorf("%s must be a positive duration of at least 1s", setting.key)
+		}
+	}
 	return cfg, cfg.ValidateSecurity()
 }
 
 // ValidateSecurity is also called at application assembly, so bypassing Load
 // does not allow development login in a production configuration.
 func (c Config) ValidateSecurity() error {
+	duration, warning, extension := c.BookingDurations()
+	if duration < time.Second || warning < time.Second || warning >= duration || extension < time.Second || duration > 366*24*time.Hour || extension > 366*24*time.Hour {
+		return fmt.Errorf("invalid booking durations")
+	}
 	if c.AppEnv != "development" && c.AppEnv != "production" {
 		return fmt.Errorf("APP_ENV must be development or production")
 	}
@@ -104,4 +120,19 @@ func (c Config) ValidateSecurity() error {
 		return fmt.Errorf("SESSION_TTL must be between 1s and 24h")
 	}
 	return nil
+}
+
+// Zero values retain defaults for trusted in-process composition and tests.
+func (c Config) BookingDurations() (time.Duration, time.Duration, time.Duration) {
+	d, w, e := c.BookingDuration, c.BookingWarning, c.BookingExtension
+	if d == 0 {
+		d = 48 * time.Hour
+	}
+	if w == 0 {
+		w = 6 * time.Hour
+	}
+	if e == 0 {
+		e = 24 * time.Hour
+	}
+	return d, w, e
 }

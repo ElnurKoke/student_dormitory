@@ -45,12 +45,12 @@ func (r *Repository) SaveProfile(ctx context.Context, actor string, p Profile) e
 	return changed(res, err)
 }
 
-const columns = `a.id,a.user_id,a.status,a.fields_json,a.version,a.submit_key,COALESCE(a.submitted_version,0),a.submitted_at,COALESCE(a.consent_version,''),a.consent_accepted_at,a.created_at,COALESCE(r.number,0),COALESCE(a.reviewer_id,''),a.content_revision`
+const columns = `a.id,a.user_id,a.status,a.fields_json,a.version,a.submit_key,COALESCE(a.submitted_version,0),a.submitted_at,COALESCE(a.consent_version,''),a.consent_accepted_at,a.created_at,COALESCE(r.number,0),COALESCE(a.reviewer_id,''),a.content_revision,a.academic_year,a.process_open`
 
 func scan(row interface{ Scan(...any) error }) (Application, error) {
 	var a Application
 	var data string
-	err := row.Scan(&a.ID, &a.UserID, &a.Status, &data, &a.Version, &a.SubmitKey, &a.SubmittedVersion, &a.SubmittedAt, &a.ConsentVersion, &a.ConsentAcceptedAt, &a.CreatedAt, &a.Registration, &a.ReviewerID, &a.ContentRevision)
+	err := row.Scan(&a.ID, &a.UserID, &a.Status, &data, &a.Version, &a.SubmitKey, &a.SubmittedVersion, &a.SubmittedAt, &a.ConsentVersion, &a.ConsentAcceptedAt, &a.CreatedAt, &a.Registration, &a.ReviewerID, &a.ContentRevision, &a.AcademicYear, &a.ProcessOpen)
 	if errors.Is(err, sql.ErrNoRows) {
 		return a, ErrNotFound
 	}
@@ -84,7 +84,7 @@ func (r *Repository) Insert(ctx context.Context, a Application) error {
 	if err != nil {
 		return err
 	}
-	_, err = r.q.ExecContext(ctx, `INSERT INTO applications(id,user_id,status,fields_json,version,submit_key,created_at) VALUES (?,?,'draft',?,1,?,?)`, a.ID, a.UserID, string(data), a.SubmitKey, a.CreatedAt)
+	_, err = r.q.ExecContext(ctx, `INSERT INTO applications(id,user_id,status,fields_json,version,submit_key,created_at,academic_year) VALUES (?,?,'draft',?,1,?,?,?)`, a.ID, a.UserID, string(data), a.SubmitKey, a.CreatedAt, a.AcademicYear)
 	return err
 }
 func (r *Repository) Update(ctx context.Context, a Application, previous int64) error {
@@ -92,7 +92,7 @@ func (r *Repository) Update(ctx context.Context, a Application, previous int64) 
 	if err != nil {
 		return err
 	}
-	res, err := r.q.ExecContext(ctx, `UPDATE applications SET fields_json=?,status=?,version=?,submitted_version=NULLIF(?,0),submitted_at=?,consent_version=NULLIF(?,''),consent_accepted_at=?,reviewer_id=NULLIF(?,''),content_revision=? WHERE id=? AND user_id=? AND version=?`, string(data), a.Status, a.Version, a.SubmittedVersion, a.SubmittedAt, a.ConsentVersion, a.ConsentAcceptedAt, a.ReviewerID, a.ContentRevision, a.ID, a.UserID, previous)
+	res, err := r.q.ExecContext(ctx, `UPDATE applications SET fields_json=?,status=?,version=?,submitted_version=NULLIF(?,0),submitted_at=?,consent_version=NULLIF(?,''),consent_accepted_at=?,reviewer_id=NULLIF(?,''),content_revision=?,process_open=? WHERE id=? AND user_id=? AND version=?`, string(data), a.Status, a.Version, a.SubmittedVersion, a.SubmittedAt, a.ConsentVersion, a.ConsentAcceptedAt, a.ReviewerID, a.ContentRevision, a.ProcessOpen, a.ID, a.UserID, previous)
 	return changed(res, err)
 }
 func changed(res sql.Result, err error) error {
@@ -132,4 +132,16 @@ func (r *Repository) History(ctx context.Context, actor, id string) ([]Change, e
 		out = append(out, c)
 	}
 	return out, rows.Err()
+}
+
+func (r *Repository) ActiveYear(ctx context.Context, actor string, year int) (Application, error) {
+	return scan(r.q.QueryRowContext(ctx, `SELECT `+columns+` FROM applications a LEFT JOIN application_registrations r ON r.application_id=a.id WHERE a.user_id=? AND a.academic_year=? AND a.process_open=1`, actor, year))
+}
+
+func (r *Repository) CreationRequest(ctx context.Context, actor, key string) (Application, error) {
+	return scan(r.q.QueryRowContext(ctx, `SELECT `+columns+` FROM applications a LEFT JOIN application_registrations r ON r.application_id=a.id JOIN application_create_operations o ON o.application_id=a.id WHERE o.user_id=? AND o.operation_key=?`, actor, key))
+}
+func (r *Repository) RememberCreation(ctx context.Context, actor, key, id string) error {
+	_, err := r.q.ExecContext(ctx, `INSERT INTO application_create_operations(user_id,operation_key,application_id) VALUES (?,?,?)`, actor, key, id)
+	return err
 }

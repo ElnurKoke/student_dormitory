@@ -9,7 +9,8 @@
 <div class="field"><label for="name">{{t "Название *"}}</label><input id="name" name="name" type="text" value="{{.Data.Draft.Name}}" required maxlength="200"{{if index .Data.Errors "name"}} aria-invalid="true" aria-describedby="name-error"{{end}}>{{with index .Data.Errors "name"}}<p class="field-error" id="name-error">{{t .}}</p>{{end}}</div>
 {{end}}
 {{if or (eq .Data.Kind "floor") (eq .Data.Kind "room") (eq .Data.Kind "bed")}}
-<div class="field"><label for="number">{{if eq .Data.Kind "bed"}}{{t "Обозначение"}}{{else}}{{t "Номер"}}{{end}} *</label><input id="number" name="number" type="text" value="{{.Data.Draft.Number}}" required maxlength="64"{{if index .Data.Errors "number"}} aria-invalid="true" aria-describedby="number-error"{{end}}>{{with index .Data.Errors "number"}}<p class="field-error" id="number-error">{{t .}}</p>{{end}}</div>
+<div class="field"><label for="number">{{if eq .Data.Kind "bed"}}{{t "Номер места"}}{{else if eq .Data.Kind "room"}}{{t "Номер комнаты"}}{{else}}{{t "Номер этажа"}}{{end}} *</label><input id="number" name="number" type="text" value="{{.Data.Draft.Number}}" required maxlength="64"{{if index .Data.Errors "number"}} aria-invalid="true" aria-describedby="number-error"{{end}}>{{with index .Data.Errors "number"}}<p class="field-error" id="number-error">{{t .}}</p>{{end}}</div>
+{{if eq .Data.Kind "bed"}}<p class="hint">{{t "Номер места задаётся внутри выбранной комнаты отдельно от номера комнаты."}}</p>{{end}}
 {{end}}
 {{if eq .Data.Kind "dormitory"}}
 <div class="field"><label for="address">{{t "Адрес *"}}</label><input id="address" name="address" type="text" value="{{.Data.Draft.Address}}" required maxlength="500"{{if index .Data.Errors "address"}} aria-invalid="true" aria-describedby="address-error"{{end}}>{{with index .Data.Errors "address"}}<p class="field-error" id="address-error">{{t .}}</p>{{end}}</div>

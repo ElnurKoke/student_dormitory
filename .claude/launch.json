@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "server",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": ["-c", "APP_ENV=development DEV_LOGIN_ENABLED=true HTTP_ADDR=127.0.0.1:8090 go run ./cmd/server"],
+      "port": 8090
+    }
+  ]
+}

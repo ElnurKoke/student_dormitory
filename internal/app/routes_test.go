@@ -33,6 +33,7 @@ func TestAllRegisteredRoutes(t *testing.T) {
 		{"/", read, nil, 200},
 		{"/healthz", read, nil, 200},
 		{"/static/app.css", read, nil, 200},
+		{"/static/logo.png", read, nil, 200},
 		{"/auth/login", form, nil, 200},
 		{"/auth/logout", "POST", writer, 405},
 		{"/account", read, writer, 200},

@@ -159,6 +159,13 @@ func TestManualReviewCorrectionsVersionsAndNotifications(t *testing.T) {
 		}
 	}
 	a = data.Application
+	if err := w.s.Edit(w.ctx, "one", a.ID, changed, a.Version); !errors.Is(err, ErrConflict) {
+		t.Fatal("verified data edited without correction request", err)
+	}
+	if err := w.review.Review(w.ctx, "reviewer", a.ID, "needs_information", "Please correct email", false, a.Version); err != nil {
+		t.Fatal(err)
+	}
+	a = w.current(t, a.ID)
 	changed.Email = "corrected@example.test"
 	if err := w.s.Edit(w.ctx, "one", a.ID, changed, a.Version); err != nil {
 		t.Fatal(err)
@@ -187,6 +194,10 @@ func TestManualReviewCorrectionsVersionsAndNotifications(t *testing.T) {
 		t.Fatal(err)
 	}
 	a = w.current(t, a.ID)
+	if err := w.review.Review(w.ctx, "reviewer", a.ID, "needs_information", "Please replace document", false, a.Version); err != nil {
+		t.Fatal(err)
+	}
+	a = w.current(t, a.ID)
 	d3 := w.upload(t, a, d1.DocumentID)
 	if d3.Version != 3 {
 		t.Fatal("replacement version")
@@ -201,7 +212,7 @@ func TestManualReviewCorrectionsVersionsAndNotifications(t *testing.T) {
 		}
 	}
 	notifications, err := w.s.Notifications(w.ctx, "one")
-	if err != nil || len(notifications) != 4 {
+	if err != nil || len(notifications) != 6 {
 		t.Fatal("notification duplication", len(notifications), err)
 	}
 	if err := w.s.ReadNotification(w.ctx, "two", notifications[0].ID); !errors.Is(err, ErrNotFound) {
@@ -382,6 +393,13 @@ func TestReviewNotificationAndUploadRollback(t *testing.T) {
 	}
 }
 func (w *reviewFixture) uploadDraftForCleanup(t *testing.T) Document {
-	a := ready(t, w.s, w.ctx)
-	return w.upload(t, a, "")
+	a, err := w.s.Create(w.ctx, "two")
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, err := w.docs.Upload(w.ctx, "two", a.ID, "", "Test document", "doc.pdf", a.Version, bytes.NewReader(testPDF()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return d
 }

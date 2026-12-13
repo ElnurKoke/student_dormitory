@@ -23,6 +23,7 @@ type Entry struct {
 }
 type Listing struct {
 	Entries            []Entry
+	Actors             []string
 	Total, Page, Pages int
 }
 
@@ -41,6 +42,25 @@ func (r *ReadRepository) List(ctx context.Context, tx *sql.Tx, ids []string, f F
 		args[i] = id
 	}
 	where := ` WHERE dormitory_id IN (` + strings.TrimSuffix(strings.Repeat("?,", len(ids)), ",") + `)`
+	// Offer only authors with events in the authorized scopes. Keep the list
+	// independent of pagination and other filters so a selection stays usable.
+	actors, err := tx.QueryContext(ctx, `SELECT DISTINCT actor_id FROM audit_events`+where+` ORDER BY actor_id`, args...)
+	if err != nil {
+		return result, err
+	}
+	for actors.Next() {
+		var id string
+		if err := actors.Scan(&id); err != nil {
+			actors.Close()
+			return result, err
+		}
+		result.Actors = append(result.Actors, id)
+	}
+	err = actors.Err()
+	actors.Close()
+	if err != nil {
+		return result, err
+	}
 	for _, pair := range []struct{ column, value string }{{"actor_id", f.ActorID}, {"action", f.Action}, {"object_type", f.ObjectType}, {"object_id", f.ObjectID}, {"dormitory_id", f.DormitoryID}} {
 		if pair.value != "" {
 			where += ` AND ` + pair.column + `=?`

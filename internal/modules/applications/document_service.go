@@ -118,9 +118,6 @@ func (s *DocumentService) Upload(ctx context.Context, actor, id, documentID, lab
 		}
 		a.Version++
 		a.ContentRevision++
-		if a.Status == Verified {
-			a.Status = NeedsInformation
-		}
 		if err := r.Update(ctx, a, version); err != nil {
 			return audit.Event{}, err
 		}
@@ -169,6 +166,64 @@ func (s *DocumentService) Open(ctx context.Context, actor, id, versionID string,
 		}
 		reader, err = s.store.Open(ctx, d.StorageKey)
 		return err
+	})
+	if err != nil && reader != nil {
+		reader.Close()
+		reader = nil
+	}
+	return d, reader, err
+}
+
+// Commission access is limited to the exact document versions in the completed
+// verification snapshot used by this consideration.
+func (s *DocumentService) OpenCommission(ctx context.Context, actor, caseID, versionID string) (Document, io.ReadCloser, error) {
+	var d Document
+	var reader io.ReadCloser
+	err := s.s.repo.Exclusive(ctx, func(r *Repository, tx *sql.Tx) error {
+		if err := s.s.permissions.AuthorizeTx(ctx, tx, actor, "commission.vote", ""); err != nil {
+			return err
+		}
+		c, err := r.Case(ctx, caseID)
+		if err != nil {
+			return err
+		}
+		ms, err := r.CaseMembers(ctx, caseID)
+		if err != nil {
+			return err
+		}
+		if !member(ms, actor) {
+			return ErrNotFound
+		}
+		reviews, err := r.Reviews(ctx, c.ApplicationID)
+		if err != nil {
+			return err
+		}
+		allowed := false
+		for _, review := range reviews {
+			if review.Result == "completed" && review.ContentRevision == c.ContentRevision {
+				for _, ref := range review.Documents {
+					if ref.VersionID == versionID {
+						allowed = true
+					}
+				}
+				break
+			}
+		}
+		if !allowed {
+			return ErrNotFound
+		}
+		docs, err := r.Documents(ctx, c.ApplicationID)
+		if err != nil {
+			return err
+		}
+		for _, doc := range docs {
+			if doc.ID == versionID {
+				d = doc
+				reader, err = s.store.Open(ctx, d.StorageKey)
+				return err
+			}
+		}
+		return ErrNotFound
 	})
 	if err != nil && reader != nil {
 		reader.Close()

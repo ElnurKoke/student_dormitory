@@ -204,7 +204,7 @@ func TestOwnershipPermissionsAndStates(t *testing.T) {
 		t.Fatal("revoked permission", err)
 	}
 }
-func TestSubmissionConcurrentReplayAndNoPeriodLimit(t *testing.T) {
+func TestSubmissionConcurrentReplayAndOneActivePerYear(t *testing.T) {
 	s, db, ctx := fixture(t)
 	a := ready(t, s, ctx)
 	var wg sync.WaitGroup
@@ -232,13 +232,24 @@ func TestSubmissionConcurrentReplayAndNoPeriodLimit(t *testing.T) {
 			t.Fatal("duplicate number", r.Registration)
 		}
 	}
+	repeat, err := s.Create(ctx, "one")
+	if err != nil || repeat.ID != a.ID {
+		t.Fatal("active application duplicated", err)
+	}
+	current, _, err := s.Detail(ctx, "one", a.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Withdraw(ctx, "one", a.ID, current.Version); err != nil {
+		t.Fatal(err)
+	}
 	b := ready(t, s, ctx)
 	if _, err := s.Submit(ctx, "one", b.ID, a.SubmitKey, ConsentVersion, true, b.Version); !errors.Is(err, ErrConflict) {
 		t.Fatal("foreign request key", err)
 	}
 	second, err := s.Submit(ctx, "one", b.ID, b.SubmitKey, ConsentVersion, true, b.Version)
 	if err != nil || second.Registration != 2 {
-		t.Fatal("period restricted", err)
+		t.Fatal("new application after withdrawal rejected", err)
 	}
 	if count(t, db, "SELECT count(*) FROM application_registrations") != 2 {
 		t.Fatal("duplicate registration")
@@ -287,7 +298,7 @@ func TestValidationAndAtomicRollback(t *testing.T) {
 	if err := s.Edit(ctx, "one", a.ID, Input{Name: "changed"}, a.Version); err == nil {
 		t.Fatal("draft without audit")
 	}
-	if _, err := s.Create(ctx, "one"); err == nil {
+	if _, err := s.Create(ctx, "two"); err == nil {
 		t.Fatal("creation without audit")
 	}
 	if _, err := db.ExecContext(ctx, "DROP TRIGGER reject_change"); err != nil {
@@ -328,5 +339,36 @@ func TestMutationRechecksPermissionInTransaction(t *testing.T) {
 	}
 	if count(t, db, "SELECT count(*) FROM application_registrations") != 0 {
 		t.Fatal("write despite revoked grant")
+	}
+}
+
+func TestCreationReplayAfterWithdrawalDoesNotCreateNewApplication(t *testing.T) {
+	s, db, ctx := fixture(t)
+	key, err := newID()
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, err := s.CreateWithKey(ctx, "one", key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Edit(ctx, "one", a.ID, valid(), a.Version); err != nil {
+		t.Fatal(err)
+	}
+	a, _, _ = s.Detail(ctx, "one", a.ID)
+	a, err = s.Submit(ctx, "one", a.ID, a.SubmitKey, ConsentVersion, true, a.Version)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Withdraw(ctx, "one", a.ID, a.Version); err != nil {
+		t.Fatal(err)
+	}
+	replay, err := s.CreateWithKey(ctx, "one", key)
+	if err != nil || replay.ID != a.ID || replay.Status != Withdrawn || count(t, db, `SELECT count(*) FROM applications`) != 1 {
+		t.Fatal("late creation replay duplicated", err)
+	}
+	next, err := s.Create(ctx, "one")
+	if err != nil || next.ID == a.ID {
+		t.Fatal("fresh creation refused", err)
 	}
 }

@@ -2,12 +2,14 @@ package httpserver
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"html/template"
 	"io/fs"
 	"log/slog"
 	"net/http"
 	"net/url"
+	"time"
 )
 
 type Page struct {
@@ -21,14 +23,16 @@ type Page struct {
 }
 
 type Renderer struct {
-	pages map[string]*template.Template
-	log   *slog.Logger
+	pages        map[string]*template.Template
+	log          *slog.Logger
+	users        UserReferences
+	applications ApplicationReferences
 }
 
-func NewRenderer(source fs.FS, log *slog.Logger) (*Renderer, error) {
-	r := &Renderer{pages: make(map[string]*template.Template), log: log}
-	for _, name := range []string{"home", "error", "login", "account", "users", "inventory_list", "inventory_detail", "inventory_form", "inventory_status", "catalog", "catalog_detail", "statistics", "registry_export", "history", "applications", "application_form", "application_detail", "application_staff", "application_notifications"} {
-		t, err := template.New("page").Funcs(template.FuncMap{"t": func(s string) string { return s }, "lang": func() string { return "ru" }, "url": func(s string) string { return s }, "languageURL": func(s string) string { return s }, "catalogURL": func(s string) string { return s }}).ParseFS(source, "templates/base.html", "templates/"+name+".html")
+func NewRenderer(source fs.FS, log *slog.Logger, users UserReferences, applications ApplicationReferences) (*Renderer, error) {
+	r := &Renderer{pages: make(map[string]*template.Template), log: log, users: users, applications: applications}
+	for _, name := range []string{"home", "error", "login", "account", "users", "inventory_list", "inventory_detail", "inventory_form", "inventory_status", "catalog", "catalog_detail", "statistics", "registry_export", "history", "applications", "application_form", "application_detail", "application_staff", "application_notifications", "commission", "bookings", "booking_conflict"} {
+		t, err := template.New("page").Funcs(r.referenceFuncs(context.Background(), "ru")).Funcs(template.FuncMap{"datetime": displayTime, "unixdate": displayUnix, "t": func(s string) string { return s }, "lang": func() string { return "ru" }, "url": func(s string) string { return s }, "languageURL": func(s string) string { return s }, "catalogURL": func(s string) string { return s }}).ParseFS(source, "templates/base.html", "templates/"+name+".html")
 		if err != nil {
 			return nil, fmt.Errorf("parse %s template: %w", name, err)
 		}
@@ -57,6 +61,7 @@ func (r *Renderer) Render(w http.ResponseWriter, request *http.Request, status i
 		return
 	}
 	lang := Language(request)
+	t.Funcs(r.referenceFuncs(request.Context(), lang))
 	t.Funcs(template.FuncMap{
 		"t":           func(s string) string { return translate(lang, s) },
 		"lang":        func() string { return lang },
@@ -102,3 +107,15 @@ func (r *Renderer) Error(w http.ResponseWriter, request *http.Request, status in
 	}
 	r.Render(w, request, status, "error", page)
 }
+
+func displayTime(s string) string {
+	if s == "" {
+		return "—"
+	}
+	t, err := time.Parse(time.RFC3339Nano, s)
+	if err != nil {
+		return s
+	}
+	return t.In(time.FixedZone("Asia/Almaty", 5*60*60)).Format("02.01.2006 15:04:05 MST")
+}
+func displayUnix(s int64) string { return displayTime(time.Unix(s, 0).UTC().Format(time.RFC3339)) }

@@ -60,6 +60,8 @@ type Application struct {
 	Registration                                                         int64
 	ReviewerID                                                           string
 	ContentRevision                                                      int64
+	AcademicYear                                                         int
+	ProcessOpen                                                          bool
 }
 
 func (a Application) Number() string {
@@ -80,6 +82,14 @@ type Consent struct{ Version, Body string }
 
 func (c Change) Label() string {
 	switch c.Action {
+	case "decision_approved":
+		return "Одобрено"
+	case "decision_rejected":
+		return "Отказано"
+	case "revoked":
+		return "Право отозвано"
+	case "completed":
+		return "Процесс завершён"
 	case "created":
 		return "Черновик создан"
 	case "draft_saved":
@@ -106,7 +116,7 @@ func (c Change) Label() string {
 }
 
 func (a Application) Editable() bool {
-	return a.Status == Draft || a.Status == NeedsInformation || a.Status == Verified
+	return a.ProcessOpen && (a.Status == Draft || a.Status == NeedsInformation)
 }
 
 type Document struct {
@@ -143,6 +153,26 @@ type Notification struct {
 
 func (n Notification) Label() string {
 	switch n.Kind {
+	case "decision_approved":
+		return "Одобрено"
+	case "decision_rejected":
+		return "Отказано"
+	case "decision_revoked":
+		return "Право отозвано"
+	case "decision_completed":
+		return "Процесс завершён"
+	case "booking_created":
+		return "Бронь создана"
+	case "booking_confirm":
+		return "Бронь подтверждена"
+	case "booking_cancel":
+		return "Бронь отменена"
+	case "booking_extend":
+		return "Бронь продлена"
+	case "booking_warning":
+		return "Срок брони скоро истекает"
+	case "booking_expired":
+		return "Бронь истекла"
 	case "registered":
 		return "Заявление зарегистрировано"
 	case "needs_information":

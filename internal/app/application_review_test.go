@@ -78,7 +78,7 @@ func documentRequest(t *testing.T, f *authFixture, cookie *http.Cookie, path str
 func newApplicationHTTP(t *testing.T, f *authFixture, cookie *http.Cookie) string {
 	t.Helper()
 	page := perform(f.app.Handler(), "GET", "/applications", cookie, nil, "")
-	created := perform(f.app.Handler(), "POST", "/applications/new", cookie, url.Values{"csrf_token": {csrf(t, page)}}, "")
+	created := perform(f.app.Handler(), "POST", "/applications/new", cookie, url.Values{"csrf_token": {csrf(t, page)}, "create_key": {applicationHidden(t, page.Body.String(), "create_key")}}, "")
 	if created.Code != 303 {
 		t.Fatal(created.Code)
 	}

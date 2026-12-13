@@ -158,8 +158,21 @@ func (s *Service) SaveProfile(ctx context.Context, actor string, in Input, versi
 	})
 }
 func (s *Service) Create(ctx context.Context, actor string) (Application, error) {
+	key, err := newID()
+	if err != nil {
+		return Application{}, err
+	}
+	return s.CreateWithKey(ctx, actor, key)
+}
+func (s *Service) CreateWithKey(ctx context.Context, actor, operationKey string) (Application, error) {
 	if err := s.authorize(ctx, actor); err != nil {
 		return Application{}, err
+	}
+	if len(operationKey) != 48 {
+		return Application{}, ErrValidation
+	}
+	if _, err := hex.DecodeString(operationKey); err != nil {
+		return Application{}, ErrValidation
 	}
 	id, err := newID()
 	if err != nil {
@@ -169,8 +182,27 @@ func (s *Service) Create(ctx context.Context, actor string) (Application, error)
 	if err != nil {
 		return Application{}, err
 	}
-	a := Application{ContentRevision: 1, ID: id, UserID: actor, Status: Draft, Version: 1, SubmitKey: key, CreatedAt: timestamp()}
+	a := Application{ContentRevision: 1, ID: id, UserID: actor, Status: Draft, ProcessOpen: true, AcademicYear: AcademicYear(time.Now()), Version: 1, SubmitKey: key, CreatedAt: timestamp()}
 	err = s.change(ctx, actor, func(r *Repository) (audit.Event, error) {
+		replay, findErr := r.CreationRequest(ctx, actor, operationKey)
+		if findErr == nil {
+			a = replay
+			return audit.Event{}, errReplay
+		}
+		if !errors.Is(findErr, ErrNotFound) {
+			return audit.Event{}, findErr
+		}
+		existing, findErr := r.ActiveYear(ctx, actor, a.AcademicYear)
+		if findErr == nil {
+			a = existing
+			if err := r.RememberCreation(ctx, actor, operationKey, a.ID); err != nil {
+				return audit.Event{}, err
+			}
+			return event(actor, "application", a.ID, "create_reused"), nil
+		}
+		if !errors.Is(findErr, ErrNotFound) {
+			return audit.Event{}, findErr
+		}
 		p, err := r.Profile(ctx, actor)
 		if err != nil {
 			return audit.Event{}, err
@@ -182,8 +214,14 @@ func (s *Service) Create(ctx context.Context, actor string) (Application, error)
 		if err := r.AddHistory(ctx, a, "created", a.CreatedAt); err != nil {
 			return audit.Event{}, err
 		}
+		if err := r.RememberCreation(ctx, actor, operationKey, a.ID); err != nil {
+			return audit.Event{}, err
+		}
 		return event(actor, "application", id, "created"), nil
 	})
+	if errors.Is(err, errReplay) {
+		err = nil
+	}
 	return a, err
 }
 func (s *Service) Edit(ctx context.Context, actor, id string, in Input, version int64) error {
@@ -209,9 +247,6 @@ func (s *Service) Edit(ctx context.Context, actor, id string, in Input, version 
 		}
 		if updated != a.Fields {
 			a.ContentRevision++
-			if a.Status == Verified {
-				a.Status = NeedsInformation
-			}
 		}
 		a.Fields = updated
 		a.Version++
@@ -251,7 +286,7 @@ func (s *Service) Submit(ctx context.Context, actor, id, key, consent string, ac
 			}
 			return audit.Event{}, ErrConflict
 		}
-		if (a.Status != Draft && a.Status != NeedsInformation) || a.Version != version {
+		if !a.ProcessOpen || a.AcademicYear != AcademicYear(time.Now()) || (a.Status != Draft && a.Status != NeedsInformation) || a.Version != version {
 			return audit.Event{}, ErrConflict
 		}
 		if consent != ConsentVersion {
@@ -322,6 +357,7 @@ func (s *Service) Withdraw(ctx context.Context, actor, id string, version int64)
 			return audit.Event{}, ErrConflict
 		}
 		a.Status = Withdrawn
+		a.ProcessOpen = false
 		a.Version++
 		at := timestamp()
 		if err := r.Update(ctx, a, version); err != nil {

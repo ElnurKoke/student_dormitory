@@ -21,9 +21,9 @@
 <a class="button button-secondary" href="{{if .Data.ProfileMode}}{{url "/applications"}}{{else}}{{url .Data.Application.URL}}{{end}}">{{t "Вернуться"}}</a>
 </form>
 {{if .Data.ProfileMode}}<section class="card"><h2>{{t "Источники полей"}}</h2><dl>
-{{if .Data.Profile.IIN.Value}}<dt>{{t "ИИН"}} (IIN)</dt><dd>{{t .Data.Profile.IIN.Source}} · {{.Data.Profile.IIN.EnteredAt}}</dd>{{end}}
-<dt>{{t "ФИО"}}</dt><dd>{{t .Data.Profile.Fields.Name.Source}} · {{.Data.Profile.Fields.Name.EnteredAt}}</dd>
-<dt>Email</dt><dd>{{t .Data.Profile.Fields.Email.Source}} · {{.Data.Profile.Fields.Email.EnteredAt}}</dd>
-<dt>{{t "Учебная группа"}}</dt><dd>{{t .Data.Profile.Fields.Group.Source}} · {{.Data.Profile.Fields.Group.EnteredAt}}</dd>
+{{if .Data.Profile.IIN.Value}}<dt>{{t "ИИН"}} (IIN)</dt><dd>{{t .Data.Profile.IIN.Source}} · {{datetime .Data.Profile.IIN.EnteredAt}}</dd>{{end}}
+<dt>{{t "ФИО"}}</dt><dd>{{t .Data.Profile.Fields.Name.Source}} · {{datetime .Data.Profile.Fields.Name.EnteredAt}}</dd>
+<dt>Email</dt><dd>{{t .Data.Profile.Fields.Email.Source}} · {{datetime .Data.Profile.Fields.Email.EnteredAt}}</dd>
+<dt>{{t "Учебная группа"}}</dt><dd>{{t .Data.Profile.Fields.Group.Source}} · {{datetime .Data.Profile.Fields.Group.EnteredAt}}</dd>
 </dl></section>{{end}}
 {{end}}

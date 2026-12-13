@@ -38,6 +38,24 @@ func run(log *slog.Logger) (result error) {
 		return err
 	}
 	defer func() { result = errors.Join(result, application.Close()) }()
+	workerCtx, stopWorker := context.WithCancel(ctx)
+	workerDone := make(chan struct{})
+	go func() {
+		defer close(workerDone)
+		ticker := time.NewTicker(time.Minute)
+		defer ticker.Stop()
+		for {
+			if err := application.ProcessBookings(workerCtx); err != nil && workerCtx.Err() == nil {
+				log.Error("booking processing failed")
+			}
+			select {
+			case <-workerCtx.Done():
+				return
+			case <-ticker.C:
+			}
+		}
+	}()
+	defer func() { stopWorker(); <-workerDone }()
 	listener, err := net.Listen("tcp", cfg.HTTPAddr)
 	if err != nil {
 		return fmt.Errorf("listen %s: %w", cfg.HTTPAddr, err)

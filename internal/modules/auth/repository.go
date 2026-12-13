@@ -210,3 +210,17 @@ func (r *Repository) UsersWithPermission(ctx context.Context, permission string)
 	}
 	return out, rows.Err()
 }
+
+func (r *Repository) developmentIdentityExists(ctx context.Context, login string) (bool, error) {
+	var exists bool
+	err := r.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM auth_external_identities WHERE provider='development' AND subject=?)`, login).Scan(&exists)
+	return exists, err
+}
+func (r *Repository) addDevelopmentScope(ctx context.Context, user, dormitory string) (bool, error) {
+	result, err := r.db.ExecContext(ctx, `INSERT INTO auth_user_dormitories(user_id,dormitory_id) VALUES (?,?) ON CONFLICT(user_id,dormitory_id) DO NOTHING`, user, dormitory)
+	if err != nil {
+		return false, err
+	}
+	n, err := result.RowsAffected()
+	return n > 0, err
+}

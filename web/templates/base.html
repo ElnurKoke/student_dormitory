@@ -4,18 +4,19 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{{.Title}} {{t "· Студенческие общежития"}}</title>
+  <link rel="icon" type="image/png" href="/static/logo.png">
   <link rel="stylesheet" href="/static/app.css">
 </head>
 <body>
   <a class="skip-link" href="#main-content">{{t "Перейти к содержимому"}}</a>
   <header class="site-header">
     <div class="container header-top">
-      <a class="brand" href="{{url "/"}}" aria-label="{{t "Студенческие общежития — главная"}}"><span class="brand-mark" aria-hidden="true">{{t "Д"}}</span><span>{{t "Студенческие общежития"}}<small>{{t "Фонд и доступ к общежитиям"}}</small></span></a>
+      <a class="brand" href="{{url "/"}}" aria-label="{{t "Студенческие общежития — главная"}}"><img class="brand-logo" src="/static/logo.png" alt="" width="400" height="208"><span>{{t "Студенческие общежития"}}<small>{{t "Фонд и доступ к общежитиям"}}</small></span></a>
       <div class="header-actions">
  <nav class="language-switch" aria-label="{{t "Выбор языка"}}"><a href="{{languageURL "ru"}}" lang="ru" {{if eq lang "ru"}}aria-current="true"{{end}}>{{t "Русский"}}</a><a href="{{languageURL "kk"}}" lang="kk" {{if eq lang "kk"}}aria-current="true"{{end}}>{{t "Қазақша"}}</a></nav>
         {{if .Navigation.LoginEnabled}}<span class="badge badge-warm">{{t "Тестовый режим"}}</span>{{end}}
         {{if .Navigation.Authenticated}}
-          <a class="profile-link" href="{{url "/account"}}">{{.Navigation.DisplayName}}</a>
+          <a class="profile-link" href="{{url "/account"}}">{{.Navigation.DisplayName}} ({{range $i, $role := .Navigation.Roles}}{{if $i}}, {{end}}{{t $role}}{{else}}{{t "Роли не назначены"}}{{end}})</a>
           <form class="inline-form" action="{{url "/auth/logout"}}" method="post">
             <input type="hidden" name="csrf_token" value="{{.Navigation.CSRFToken}}">
             <button class="button button-quiet" type="submit">{{t "Выйти"}}</button>

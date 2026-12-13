@@ -16,7 +16,7 @@ import (
 
 func TestPanicResponse(t *testing.T) {
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
-	renderer, err := NewRenderer(web.FS, log)
+	renderer, err := NewRenderer(web.FS, log, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -35,7 +35,7 @@ func TestRequestIDAndPrivateDataNotLogged(t *testing.T) {
 		t.Run(map[bool]string{false: "normal", true: "panic"}[panics], func(t *testing.T) {
 			var output bytes.Buffer
 			log := slog.New(slog.NewJSONHandler(&output, nil))
-			renderer, err := NewRenderer(web.FS, log)
+			renderer, err := NewRenderer(web.FS, log, nil, nil)
 			if err != nil {
 				t.Fatal(err)
 			}

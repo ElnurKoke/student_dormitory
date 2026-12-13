@@ -68,7 +68,7 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 // Navigation decorates pages; permission checks still run in Require/services.
 func (h *Handler) Navigation(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/healthz" || (r.URL.Path == "/static/app.css" || r.URL.Path == "/static/ncalayer-login.js") {
+		if r.URL.Path == "/healthz" || (r.URL.Path == "/static/app.css" || r.URL.Path == "/static/ncalayer-login.js" || r.URL.Path == "/static/logo.png") {
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -81,6 +81,7 @@ func (h *Handler) Navigation(next http.Handler) http.Handler {
 				nav.Roles, nav.CanReadUsers = info.Roles, info.CanReadUsers
 				nav.UnreadRoleNotifications = info.UnreadRoleNotifications
 				nav.CanUseApplications = info.CanUseApplications
+				nav.CanVoteCommission, nav.CanManageCommission, nav.CanManageBookings = info.CanVoteCommission, info.CanManageCommission, info.CanManageBookings
 				nav.CanReviewApplications, nav.CanAssignApplications = info.CanReviewApplications, info.CanAssignApplications
 				nav.CanReadStatistics, nav.CanExportRegistry, nav.CanReadAudit = info.CanReadStatistics, info.CanExportRegistry, info.CanReadAudit
 				nav.ExpiresAt = session.ExpiresAt.UTC().Format("02.01.2006 15:04 UTC")

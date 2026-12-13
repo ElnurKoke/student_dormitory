@@ -53,7 +53,7 @@ func TestApplicationsStudentHTTPWorkflowAndIsolation(t *testing.T) {
 		t.Fatal(w.Code, w.Body.String())
 	}
 	listing := perform(f.app.Handler(), "GET", "/applications", student, nil, "")
-	create := url.Values{"csrf_token": {csrf(t, listing)}}
+	create := url.Values{"csrf_token": {csrf(t, listing)}, "create_key": {applicationHidden(t, listing.Body.String(), "create_key")}}
 	if w := perform(f.app.Handler(), "POST", "/applications/new", student, nil, ""); w.Code != 403 {
 		t.Fatal("no csrf", w.Code)
 	}

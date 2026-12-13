@@ -16,13 +16,13 @@ func (r *Repository) Assigned(ctx context.Context, actor, id string) (Applicatio
 	return scan(r.q.QueryRowContext(ctx, `SELECT `+columns+` FROM applications a LEFT JOIN application_registrations r ON r.application_id=a.id WHERE a.reviewer_id=? AND a.id=?`, actor, id))
 }
 func (r *Repository) AssignmentTarget(ctx context.Context, id string) (Application, error) {
-	return scan(r.q.QueryRowContext(ctx, `SELECT `+columns+` FROM applications a LEFT JOIN application_registrations r ON r.application_id=a.id WHERE a.id=? AND a.status IN ('submitted','under_review','needs_information')`, id))
+	return scan(r.q.QueryRowContext(ctx, `SELECT `+columns+` FROM applications a LEFT JOIN application_registrations r ON r.application_id=a.id WHERE a.id=? AND a.status IN ('submitted','under_review','needs_information') AND a.process_open=1`, id))
 }
 func (r *Repository) StaffList(ctx context.Context, actor string, assign bool) ([]Application, error) {
 	filter := `a.reviewer_id=?`
 	args := []any{actor}
 	if assign {
-		filter = `a.status IN ('submitted','under_review','needs_information')`
+		filter = `a.status IN ('submitted','under_review','needs_information') AND a.process_open=1`
 		args = nil
 	}
 	// Coordinators get routing metadata only, never fields or file access.
@@ -185,7 +185,7 @@ func (r *Repository) Notify(ctx context.Context, a Application, kind, at string)
 	return err
 }
 func (r *Repository) Notifications(ctx context.Context, actor string) ([]Notification, error) {
-	rows, err := r.q.QueryContext(ctx, `SELECT id,application_id,kind,created_at,read_at FROM application_notifications WHERE user_id=? ORDER BY id DESC`, actor)
+	rows, err := r.q.QueryContext(ctx, `SELECT id,application_id,kind,created_at,read_at FROM application_notifications WHERE user_id=? UNION ALL SELECT -id,application_id,kind,created_at,read_at FROM placement_notifications WHERE user_id=? ORDER BY created_at DESC,id DESC`, actor, actor)
 	if err != nil {
 		return nil, err
 	}
@@ -202,7 +202,12 @@ func (r *Repository) Notifications(ctx context.Context, actor string) ([]Notific
 }
 func (r *Repository) ReadNotification(ctx context.Context, actor string, id int64, at string) error {
 	var read string
-	err := r.q.QueryRowContext(ctx, `SELECT read_at FROM application_notifications WHERE user_id=? AND id=?`, actor, id).Scan(&read)
+	table := "application_notifications"
+	if id < 0 {
+		table = "placement_notifications"
+		id = -id
+	}
+	err := r.q.QueryRowContext(ctx, `SELECT read_at FROM `+table+` WHERE user_id=? AND id=?`, actor, id).Scan(&read)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ErrNotFound
 	}
@@ -212,7 +217,7 @@ func (r *Repository) ReadNotification(ctx context.Context, actor string, id int6
 	if read != "" {
 		return errReplay
 	}
-	res, err := r.q.ExecContext(ctx, `UPDATE application_notifications SET read_at=? WHERE user_id=? AND id=? AND read_at=''`, at, actor, id)
+	res, err := r.q.ExecContext(ctx, `UPDATE `+table+` SET read_at=? WHERE user_id=? AND id=? AND read_at=''`, at, actor, id)
 	return changed(res, err)
 }
 func (r *Repository) InsertDocument(ctx context.Context, d Document, create bool) error {

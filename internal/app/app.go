@@ -16,6 +16,7 @@ import (
 	"student_dormitory/internal/modules/applications"
 	"student_dormitory/internal/modules/audit"
 	"student_dormitory/internal/modules/auth"
+	"student_dormitory/internal/modules/bookings"
 	"student_dormitory/internal/modules/inventory"
 	"student_dormitory/internal/modules/reports"
 	"student_dormitory/internal/platform/config"
@@ -29,6 +30,7 @@ import (
 )
 
 type App struct {
+	bookings  *bookings.Service
 	handler   http.Handler
 	db        *sql.DB
 	guard     *maintenance.Lock
@@ -71,13 +73,18 @@ func New(ctx context.Context, cfg config.Config, log *slog.Logger) (*App, error)
 			return nil, err
 		}
 	}
-	handler, err := newHandler(ctx, db, log, cfg)
+	bookingService, err := newBookingService(db, cfg)
+	if err != nil {
+		db.Close()
+		return nil, err
+	}
+	handler, err := newHandlerWithBookings(ctx, db, log, cfg, bookingService)
 	if err != nil {
 		db.Close()
 		return nil, err
 	}
 	ready = true
-	return &App{handler: handler, db: db, guard: guard, config: cfg}, nil
+	return &App{bookings: bookingService, handler: handler, db: db, guard: guard, config: cfg}, nil
 }
 
 func (a *App) Handler() http.Handler { return a.handler }
@@ -87,7 +94,16 @@ func (a *App) Close() error {
 }
 
 func newHandler(ctx context.Context, db *sql.DB, log *slog.Logger, cfg config.Config) (http.Handler, error) {
-	renderer, err := httpserver.NewRenderer(web.FS, log)
+	b, err := newBookingService(db, cfg)
+	if err != nil {
+		return nil, err
+	}
+	return newHandlerWithBookings(ctx, db, log, cfg, b)
+}
+func newHandlerWithBookings(ctx context.Context, db *sql.DB, log *slog.Logger, cfg config.Config, b *bookings.Service) (http.Handler, error) {
+	repo := auth.NewRepository(db)
+	applicationRepo := applications.NewRepository(db)
+	renderer, err := httpserver.NewRenderer(web.FS, log, repo, applicationRepo)
 	if err != nil {
 		return nil, err
 	}
@@ -95,13 +111,12 @@ func newHandler(ctx context.Context, db *sql.DB, log *slog.Logger, cfg config.Co
 	if err != nil {
 		return nil, fmt.Errorf("static files: %w", err)
 	}
-	repo := auth.NewRepository(db)
 	service := auth.NewService(repo, audit.NewRecorder(db), auth.Options{DevelopmentLogin: cfg.DevLoginEnabled, EDSLogin: cfg.NCANodeURL != "", SessionTTL: cfg.SessionTTL})
 	var provider *auth.DevelopmentProvider
 	if cfg.DevLoginEnabled {
 		provider = auth.NewDevelopmentProvider(repo)
 	}
-	applicationService := applications.NewService(applications.NewRepository(db), service, audit.NewRecorder(db), service)
+	applicationService := applications.NewService(applicationRepo, service, audit.NewRecorder(db), service)
 	var eds *auth.EDSService
 	if cfg.NCANodeURL != "" {
 		verifier, err := nca.NewVerifier(cfg.NCANodeURL)
@@ -133,6 +148,8 @@ func newHandler(ctx context.Context, db *sql.DB, log *slog.Logger, cfg config.Co
 	}
 	reviewService := applications.NewReviewService(applicationService, service)
 	studentApplications := applications.NewWorkflowHandler(applicationService, reviewService, documentService, authentication, renderer, service)
+	committee := applications.NewCommitteeHandler(applications.NewCommitteeService(applicationService, service), documentService, authentication, renderer)
+	bookingHandler := bookings.NewHandler(b, authentication, renderer)
 	mux := http.NewServeMux()
 	// Method checks precede CSRF, and all registered changing routes pass through CSRF.
 	handle := func(pattern, methods string, handler http.Handler, multipartLimit ...int64) {
@@ -160,6 +177,7 @@ func newHandler(ctx context.Context, db *sql.DB, log *slog.Logger, cfg config.Co
 	handle("/healthz", "GET, HEAD", httpserver.Health(db, log))
 	handle("/static/app.css", "GET, HEAD", http.StripPrefix("/static/", http.FileServerFS(static)))
 	handle("/static/ncalayer-login.js", "GET, HEAD", http.StripPrefix("/static/", http.FileServerFS(static)))
+	handle("/static/logo.png", "GET, HEAD", http.StripPrefix("/static/", http.FileServerFS(static)))
 	if cfg.DevLoginEnabled || eds != nil {
 		handle("/auth/login", "GET, HEAD, POST", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if r.Method == http.MethodPost {
@@ -190,6 +208,21 @@ func newHandler(ctx context.Context, db *sql.DB, log *slog.Logger, cfg config.Co
 	handle("/staff/applications/{applicationID}", "GET, HEAD", studentApplications.Detail(true))
 	handle("/staff/applications/{applicationID}/review", "POST", http.HandlerFunc(studentApplications.Review))
 	handle("/staff/applications/{applicationID}/documents/{versionID}", "GET, HEAD", studentApplications.Download(true))
+
+	handle("/commission/setup", "GET, HEAD, POST", http.HandlerFunc(committee.Setup))
+	handle("/commission", "GET, HEAD", http.HandlerFunc(committee.Queue))
+	handle("/commission/applications/{applicationID}/open", "POST", http.HandlerFunc(committee.Open))
+	handle("/commission/cases/{caseID}", "GET, HEAD", http.HandlerFunc(committee.Detail))
+	handle("/commission/cases/{caseID}/{action}", "POST", http.HandlerFunc(committee.Change))
+	handle("/commission/cases/{caseID}/documents/{versionID}", "GET, HEAD", http.HandlerFunc(committee.Download))
+	handle("/bookings", "GET, HEAD", bookingHandler.List(false))
+	handle("/bookings/select", "GET, HEAD", http.HandlerFunc(bookingHandler.Select))
+	handle("/bookings/new", "POST", http.HandlerFunc(bookingHandler.Create))
+	handle("/bookings/{bookingID}", "GET, HEAD", bookingHandler.Detail(false))
+	handle("/bookings/{bookingID}/{action}", "POST", bookingHandler.Change(false))
+	handle("/staff/bookings", "GET, HEAD", bookingHandler.List(true))
+	handle("/staff/bookings/{bookingID}", "GET, HEAD", bookingHandler.Detail(true))
+	handle("/staff/bookings/{bookingID}/{action}", "POST", bookingHandler.Change(true))
 	handle("/account/notifications", "GET, HEAD", http.HandlerFunc(studentApplications.Notifications))
 	handle("/account/notifications/{notificationID}/read", "POST", http.HandlerFunc(studentApplications.ReadNotification))
 	handle("/account/role-notifications/{notificationID}/read", "POST", authentication.Require("account.read", nil, http.HandlerFunc(authentication.ReadRoleNotification)))
@@ -229,3 +262,12 @@ func newHandler(ctx context.Context, db *sql.DB, log *slog.Logger, cfg config.Co
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) { renderer.Error(w, r, http.StatusNotFound) })
 	return httpserver.Localization(authentication.Navigation(httpserver.Middleware(mux, log, renderer)), cfg.AppEnv == "production"), nil
 }
+
+func newBookingService(db *sql.DB, cfg config.Config) (*bookings.Service, error) {
+	recorder := audit.NewRecorder(db)
+	identity := auth.NewService(auth.NewRepository(db), recorder, auth.Options{})
+	applicationsService := applications.NewService(applications.NewRepository(db), identity, recorder, identity)
+	d, w, e := cfg.BookingDurations()
+	return bookings.NewService(bookings.NewRepository(db), identity, applicationsService, inventory.NewRepository(db), recorder, bookings.Policy{Duration: d, Warning: w, Extension: e})
+}
+func (a *App) ProcessBookings(ctx context.Context) error { return a.bookings.ProcessDue(ctx) }

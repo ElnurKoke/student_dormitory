@@ -45,14 +45,15 @@ type Options struct {
 }
 
 type Navigation struct {
-	UnreadRoleNotifications                            int
-	User                                               User
-	Roles                                              []string
-	DormitoryIDs                                       []string
-	CanUseApplications                                 bool
-	CanReviewApplications, CanAssignApplications       bool
-	CanReadUsers                                       bool
-	CanReadStatistics, CanExportRegistry, CanReadAudit bool
+	CanVoteCommission, CanManageCommission, CanManageBookings bool
+	UnreadRoleNotifications                                   int
+	User                                                      User
+	Roles                                                     []string
+	DormitoryIDs                                              []string
+	CanUseApplications                                        bool
+	CanReviewApplications, CanAssignApplications              bool
+	CanReadUsers                                              bool
+	CanReadStatistics, CanExportRegistry, CanReadAudit        bool
 }
 
 type UserSearch struct {
