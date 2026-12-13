@@ -3,14 +3,13 @@ FROM golang:1.26-trixie AS build
 WORKDIR /src
 ENV CGO_ENABLED=1
 COPY go.mod go.sum ./
-RUN --mount=type=cache,target=/go/pkg/mod go mod download
+# Без cache mount: Railway требует у них id с ключом сервиса, иначе сборка не проходит.
+RUN go mod download
 COPY cmd ./cmd
 COPY internal ./internal
 COPY migrations ./migrations
 COPY web ./web
-RUN --mount=type=cache,target=/go/pkg/mod \
-    --mount=type=cache,target=/root/.cache/go-build \
-    go build -trimpath -ldflags="-s -w" -o /out/server ./cmd/server
+RUN go build -trimpath -ldflags="-s -w" -o /out/server ./cmd/server
 
 # Запуск: та же версия glibc, что и при сборке; HTML, CSS и миграции встроены в бинарник.
 FROM debian:trixie-slim AS runtime
@@ -31,7 +30,8 @@ ENV HTTP_ADDR=0.0.0.0:8080 \
     DEV_USERS_FILE=/data/dev-users.txt \
     APP_ENV=development \
     DEV_LOGIN_ENABLED=false
-VOLUME ["/data"]
+# Без инструкции VOLUME: Railway её запрещает. Том на /data подключается снаружи
+# (compose.yaml — dormitory_data, Railway — Volume с mount path /data).
 EXPOSE 8080
 STOPSIGNAL SIGTERM
 HEALTHCHECK --interval=30s --timeout=3s --start-period=20s --retries=3 \
