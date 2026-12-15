@@ -6,10 +6,13 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log/slog"
 	"net/http"
 	"strings"
 	"testing"
 	"time"
+
+	"student_dormitory/internal/platform/requestid"
 )
 
 type roundTripFunc func(*http.Request) (*http.Response, error)
@@ -75,7 +78,7 @@ func TestVerifyRequiresSignatureTrustCurrentValidityAndOnlineRevocation(t *testi
 		t.Run(test.name, func(t *testing.T) {
 			report := validReport()
 			test.alter(report)
-			v, err := NewVerifier("http://127.0.0.1:14579")
+			v, err := NewVerifier("http://127.0.0.1:14579", nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -135,7 +138,7 @@ func TestVerifyRejectsDifferentSignedContentAndUnavailableService(t *testing.T) 
 		{"redirect", 302, ``, false, ErrUnavailable},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			v, _ := NewVerifier("http://127.0.0.1:14579")
+			v, _ := NewVerifier("http://127.0.0.1:14579", nil)
 			v.client.Transport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
 				if test.extract && r.URL.Path == "/cms/verify" {
 					return jsonResponse(200, validReport()), nil
@@ -147,7 +150,7 @@ func TestVerifyRejectsDifferentSignedContentAndUnavailableService(t *testing.T) 
 			}
 		})
 	}
-	v, _ := NewVerifier("http://127.0.0.1:14579")
+	v, _ := NewVerifier("http://127.0.0.1:14579", nil)
 	v.client.Transport = roundTripFunc(func(r *http.Request) (*http.Response, error) { return nil, errors.New("sensitive upstream error") })
 	if _, err := v.Verify(context.Background(), "c2lnbmVkLXRlc3Q=", []byte("expected")); err != ErrUnavailable {
 		t.Fatal("upstream details escaped", err)
@@ -161,12 +164,12 @@ func TestVerifyRejectsDifferentSignedContentAndUnavailableService(t *testing.T) 
 
 func TestEndpointAndIdentityValidation(t *testing.T) {
 	for _, endpoint := range []string{"http://127.0.0.1:14579", "http://[::1]:14579", "https://verifier.example.test"} {
-		if _, err := NewVerifier(endpoint); err != nil {
+		if _, err := NewVerifier(endpoint, nil); err != nil {
 			t.Fatal(endpoint, err)
 		}
 	}
 	for _, endpoint := range []string{"", "https://user:password@example.test", "http://remote.test", "file:///tmp/nca", "https://example.test?iin=secret", "https://example.test/verify", "https://example.test#fragment"} {
-		if _, err := NewVerifier(endpoint); err == nil {
+		if _, err := NewVerifier(endpoint, nil); err == nil {
 			t.Fatal("unsafe endpoint", endpoint)
 		}
 	}
@@ -182,7 +185,7 @@ func TestCertificateNameIncludesGAttributeWithoutDuplicate(t *testing.T) {
 		report := validReport()
 		subject := firstCertificate(report)["subject"].(map[string]any)
 		subject["commonName"], subject["lastName"] = name, "Тестович"
-		v, _ := NewVerifier("http://127.0.0.1:14579")
+		v, _ := NewVerifier("http://127.0.0.1:14579", nil)
 		v.client.Transport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
 			if r.URL.Path == "/cms/verify" {
 				return jsonResponse(200, report), nil
@@ -193,5 +196,50 @@ func TestCertificateNameIncludesGAttributeWithoutDuplicate(t *testing.T) {
 		if err != nil || identity.Name != "Тестовый Студент Тестович" {
 			t.Fatal(identity, err)
 		}
+	}
+}
+
+func TestVerifyLogsRejectionCodeWithoutCertificateData(t *testing.T) {
+	for _, test := range []struct {
+		name   string
+		alter  func(map[string]any)
+		reason string
+		extra  string
+	}{
+		{"ocsp_missing", func(r map[string]any) {
+			firstCertificate(r)["revocations"] = []any{map[string]any{"by": "CRL", "revoked": false}}
+		}, "ocsp_missing", "CRL:good"},
+		{"revocation_unknown", func(r map[string]any) { firstCertificate(r)["revocations"] = []any{map[string]any{"by": "OCSP"}} }, "revocation_unknown", "OCSP:unknown"},
+		{"report_invalid", func(r map[string]any) {
+			r["valid"] = false
+			r["signers"].([]any)[0].(map[string]any)["status"] = "free text Тестовый 000000000001"
+		}, "report_invalid", `"signer_status":"other"`},
+		{"no_name", func(r map[string]any) { firstCertificate(r)["subject"].(map[string]any)["commonName"] = "" }, "identity_fields", ""},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			var buffer strings.Builder
+			report := validReport()
+			test.alter(report)
+			v, _ := NewVerifier("http://127.0.0.1:14579", slog.New(slog.NewJSONHandler(&buffer, nil)))
+			v.client.Transport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
+				if r.URL.Path == "/cms/verify" {
+					return jsonResponse(200, report), nil
+				}
+				return jsonResponse(200, map[string]any{"status": 200, "data": "Y2hhbGxlbmdl"}), nil
+			})
+			ctx := requestid.WithID(context.Background(), "REQ1")
+			if _, err := v.Verify(ctx, "c2lnbmVkLXRlc3Q=", []byte("challenge")); !errors.Is(err, ErrInvalidSignature) {
+				t.Fatal(err)
+			}
+			logged := buffer.String()
+			if !strings.Contains(logged, `"reason":"`+test.reason+`"`) || !strings.Contains(logged, `"request_id":"REQ1"`) || !strings.Contains(logged, test.extra) {
+				t.Fatal(logged)
+			}
+			for _, secret := range []string{"000000000001", "Тестовый", "example.test", "c2lnbmVkLXRlc3Q=", "Y2hhbGxlbmdl", "free text"} {
+				if strings.Contains(logged, secret) {
+					t.Fatal("sensitive value logged", secret, logged)
+				}
+			}
+		})
 	}
 }

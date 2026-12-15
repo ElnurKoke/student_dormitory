@@ -38,6 +38,10 @@ go run ./cmd/server
 
 Пустой `NCANODE_URL` выключает ЭЦП-вход и приём NCA-сессий. В development с включённым тестовым входом видна явная пометка, что ЭЦП не настроена. Если оба способа выключены, `/auth/login` отсутствует, как и раньше. Development-пароли остаются только при `APP_ENV=development DEV_LOGIN_ENABLED=true`; в production такой режим запрещён.
 
+## Диагностика отказа
+
+При отказе проверки сервер пишет в журнал событие `nca verification rejected` с `request_id` и кодом `reason`. Сайт по-прежнему показывает общее сообщение. Коды: `cms_format`, `report_invalid`, `signer_invalid`, `certificate_not_valid`, `certificate_dates_missing`, `certificate_expired_or_not_yet_valid`, `certificate_country`, `certificate_key_usage`, `revocation_unknown`, `certificate_revoked`, `ocsp_missing`, `identity_fields`, `content_mismatch`, `ncanode_refused`, `ncanode_unreachable`, `ncanode_timeout`, `ncanode_http_status`, `ncanode_response_read`, `ncanode_response_json`. Дополнительно записываются только числа (статус ответа, количество подписантов и сертификатов) и значения-перечисления NCANode (`signer_status`, `key_usage`, сводка `revocations` вида `OCSP:unknown`); любое значение вне шаблона `[A-Z_]` записывается как `other`. ИИН, ФИО, email, CMS, содержимое challenge и тексты ошибок NCANode в журнал не попадают.
+
 ## Первое назначение и существующие сотрудники
 
 Автоматически новый ИИН получает только `student`. Должность, организация, тип сертификата, его текстовые поля и данные формы не назначают административные роли. Затем роли меняются системным администратором через `/admin/users` по [контракту auth](auth.md).

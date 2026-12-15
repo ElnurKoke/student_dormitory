@@ -119,7 +119,7 @@ func newHandlerWithBookings(ctx context.Context, db *sql.DB, log *slog.Logger, c
 	applicationService := applications.NewService(applicationRepo, service, audit.NewRecorder(db), service)
 	var eds *auth.EDSService
 	if cfg.NCANodeURL != "" {
-		verifier, err := nca.NewVerifier(cfg.NCANodeURL)
+		verifier, err := nca.NewVerifier(cfg.NCANodeURL, log)
 		if err != nil {
 			return nil, fmt.Errorf("configure NCA verification")
 		}

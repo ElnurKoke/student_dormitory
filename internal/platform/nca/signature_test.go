@@ -40,7 +40,7 @@ func TestSignatureEnvelopesPreserveCMSBytes(t *testing.T) {
 func TestPEMReachesNCANodeAsCanonicalBase64AndStillRequiresVerification(t *testing.T) {
 	for _, trusted := range []bool{true, false} {
 		t.Run(map[bool]string{true: "verified", false: "untrusted"}[trusted], func(t *testing.T) {
-			v, _ := NewVerifier("http://127.0.0.1:14579")
+			v, _ := NewVerifier("http://127.0.0.1:14579", nil)
 			calls := 0
 			v.client.Transport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
 				calls++
