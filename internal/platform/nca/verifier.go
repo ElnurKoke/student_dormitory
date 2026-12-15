@@ -78,8 +78,9 @@ type verification struct {
 	Status  int  `json:"status"`
 	Valid   bool `json:"valid"`
 	Signers []struct {
-		Status       string        `json:"status"`
-		Certificates []certificate `json:"certificates"`
+		Status        string        `json:"status"`
+		SubIndication string        `json:"subIndication"`
+		Certificates  []certificate `json:"certificates"`
 	} `json:"signers"`
 }
 
@@ -123,7 +124,7 @@ func (v *Verifier) Verify(ctx context.Context, signature string, expected []byte
 		attrs := []any{"report_status", report.Status, "report_valid", report.Valid, "signers", len(report.Signers)}
 		if len(report.Signers) > 0 {
 			signer := report.Signers[0]
-			attrs = append(attrs, "signer_status", safeEnum(signer.Status), "certificates", len(signer.Certificates))
+			attrs = append(attrs, "signer_status", safeEnum(signer.Status), "sub_indication", safeEnum(signer.SubIndication), "certificates", len(signer.Certificates))
 			if len(signer.Certificates) > 0 {
 				attrs = append(attrs, revocationAttrs(signer.Certificates[0])...)
 			}
@@ -132,7 +133,7 @@ func (v *Verifier) Verify(ctx context.Context, signature string, expected []byte
 	}
 	signer := report.Signers[0]
 	if signer.Status != "VALID" || len(signer.Certificates) != 1 {
-		return Identity{}, v.reject(ctx, ErrInvalidSignature, "signer_invalid", "signer_status", safeEnum(signer.Status), "certificates", len(signer.Certificates))
+		return Identity{}, v.reject(ctx, ErrInvalidSignature, "signer_invalid", "signer_status", safeEnum(signer.Status), "sub_indication", safeEnum(signer.SubIndication), "certificates", len(signer.Certificates))
 	}
 	cert := signer.Certificates[0]
 	now := v.now()

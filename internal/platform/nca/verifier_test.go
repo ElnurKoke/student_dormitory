@@ -214,6 +214,11 @@ func TestVerifyLogsRejectionCodeWithoutCertificateData(t *testing.T) {
 			r["valid"] = false
 			r["signers"].([]any)[0].(map[string]any)["status"] = "free text Тестовый 000000000001"
 		}, "report_invalid", `"signer_status":"other"`},
+		{"sub_indication", func(r map[string]any) {
+			r["valid"] = false
+			signer := r["signers"].([]any)[0].(map[string]any)
+			signer["status"], signer["subIndication"], signer["message"] = "INDETERMINATE", "CHAIN_INCOMPLETE", "free text message"
+		}, "report_invalid", `"sub_indication":"CHAIN_INCOMPLETE"`},
 		{"no_name", func(r map[string]any) { firstCertificate(r)["subject"].(map[string]any)["commonName"] = "" }, "identity_fields", ""},
 	} {
 		t.Run(test.name, func(t *testing.T) {
