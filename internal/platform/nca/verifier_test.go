@@ -99,7 +99,7 @@ func TestVerifyRequiresSignatureTrustCurrentValidityAndOnlineRevocation(t *testi
 					t.Fatal("CMS changed")
 				}
 				if r.URL.Path == "/cms/verify" {
-					if len(request.RevocationCheck) != 1 || request.RevocationCheck[0] != "OCSP" {
+					if len(request.RevocationCheck) != 2 || request.RevocationCheck[0] != "OCSP" || request.RevocationCheck[1] != "CRL" {
 						t.Fatal("online revocation was not requested")
 					}
 					return jsonResponse(200, report), nil

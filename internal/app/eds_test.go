@@ -69,7 +69,7 @@ func ncaAPIStub(t *testing.T) (*httptest.Server, *atomic.Int32) {
 			_ = json.NewEncoder(w).Encode(map[string]any{"status": 200, "data": proof.Data})
 			return
 		}
-		if r.URL.Path != "/cms/verify" || r.Method != "POST" || len(request.Revocations) != 1 || request.Revocations[0] != "OCSP" {
+		if r.URL.Path != "/cms/verify" || r.Method != "POST" || len(request.Revocations) != 2 || request.Revocations[0] != "OCSP" || request.Revocations[1] != "CRL" {
 			t.Error("wrong NCANode request")
 			w.WriteHeader(400)
 			return

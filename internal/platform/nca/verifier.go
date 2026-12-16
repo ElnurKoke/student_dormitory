@@ -117,7 +117,7 @@ func (v *Verifier) Verify(ctx context.Context, signature string, expected []byte
 	if err := v.post(ctx, "/cms/verify", struct {
 		CMS             string   `json:"cms"`
 		RevocationCheck []string `json:"revocationCheck"`
-	}{signature, []string{"OCSP"}}, &report); err != nil {
+	}{signature, []string{"OCSP", "CRL"}}, &report); err != nil {
 		return Identity{}, err
 	}
 	if report.Status != 200 || !report.Valid || len(report.Signers) != 1 {
