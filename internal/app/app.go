@@ -4,6 +4,7 @@ package app
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -83,8 +84,22 @@ func New(ctx context.Context, cfg config.Config, log *slog.Logger) (*App, error)
 		db.Close()
 		return nil, err
 	}
+	application := &App{bookings: bookingService, handler: handler, db: db, guard: guard, config: cfg}
+	if cfg.DevSampleData {
+		// Explicit development opt-in: the same idempotent fill as cmd/dev-users -sample-data.
+		if _, err := application.SeedSampleFund(requestid.WithID(ctx, requestid.New()), func(credentials []auth.DevelopmentCredential) (func() error, error) {
+			body, err := json.MarshalIndent(credentials, "", "  ")
+			if err != nil {
+				return nil, err
+			}
+			return files.CreatePrivate(cfg.DevSampleUsersFile, append(body, '\n'))
+		}); err != nil {
+			db.Close()
+			return nil, fmt.Errorf("seed development sample data: %w", err)
+		}
+	}
 	ready = true
-	return &App{bookings: bookingService, handler: handler, db: db, guard: guard, config: cfg}, nil
+	return application, nil
 }
 
 func (a *App) Handler() http.Handler { return a.handler }

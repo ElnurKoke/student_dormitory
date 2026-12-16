@@ -18,6 +18,7 @@ services:
       DEV_USERS_FILE: /data/dev-users.txt
       APP_ENV: ${APP_ENV:-development}
       DEV_LOGIN_ENABLED: ${DEV_LOGIN_ENABLED:-false}
+      DEV_SAMPLE_DATA: ${DEV_SAMPLE_DATA:-false}
       SESSION_TTL: ${SESSION_TTL:-8h}
       SHUTDOWN_TIMEOUT: ${SHUTDOWN_TIMEOUT:-10s}
       BOOKING_DURATION: ${BOOKING_DURATION:-48h}

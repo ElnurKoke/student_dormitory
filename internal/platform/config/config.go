@@ -21,6 +21,8 @@ type Config struct {
 	AppEnv                                            string
 	DevLoginEnabled                                   bool
 	DevUsersFile                                      string
+	DevSampleData                                     bool
+	DevSampleUsersFile                                string
 	SessionTTL                                        time.Duration
 	NCANodeURL                                        string
 	EDSOrigin                                         string
@@ -73,6 +75,14 @@ func load(lookup func(string) (string, bool)) (Config, error) {
 	if err != nil {
 		return Config{}, fmt.Errorf("DEV_LOGIN_ENABLED must be a boolean")
 	}
+	cfg.DevSampleData, err = strconv.ParseBool(value("DEV_SAMPLE_DATA", "false"))
+	if err != nil {
+		return Config{}, fmt.Errorf("DEV_SAMPLE_DATA must be a boolean")
+	}
+	cfg.DevSampleUsersFile = value("DEV_SAMPLE_USERS_FILE", filepath.Join(filepath.Dir(cfg.DevUsersFile), "dev-users-students.json"))
+	if cfg.DevSampleUsersFile == "" {
+		return Config{}, fmt.Errorf("DEV_SAMPLE_USERS_FILE must not be empty")
+	}
 	cfg.SessionTTL, err = time.ParseDuration(value("SESSION_TTL", "8h"))
 	if err != nil {
 		return Config{}, fmt.Errorf("SESSION_TTL must be a duration")
@@ -103,6 +113,9 @@ func (c Config) ValidateSecurity() error {
 	}
 	if c.AppEnv != "development" && c.DevLoginEnabled {
 		return fmt.Errorf("development login is forbidden outside development")
+	}
+	if c.DevSampleData && (c.AppEnv != "development" || !c.DevLoginEnabled) {
+		return fmt.Errorf("DEV_SAMPLE_DATA requires APP_ENV=development and DEV_LOGIN_ENABLED=true")
 	}
 	if c.NCANodeURL != "" {
 		if err := nca.ValidateEndpoint(c.NCANodeURL); err != nil {

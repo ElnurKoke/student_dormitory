@@ -15,6 +15,11 @@ func TestAuthenticationConfiguration(t *testing.T) {
 		{map[string]string{"DEV_LOGIN_ENABLED": "invalid"}, true},
 		{map[string]string{"SESSION_TTL": "0s"}, true},
 		{map[string]string{"SESSION_TTL": "25h"}, true},
+		{map[string]string{"APP_ENV": "development", "DEV_LOGIN_ENABLED": "true", "DEV_SAMPLE_DATA": "true"}, false},
+		{map[string]string{"APP_ENV": "development", "DEV_SAMPLE_DATA": "true"}, true},
+		{map[string]string{"APP_ENV": "production", "DEV_SAMPLE_DATA": "true"}, true},
+		{map[string]string{"DEV_SAMPLE_DATA": "invalid"}, true},
+		{map[string]string{"APP_ENV": "development", "DEV_LOGIN_ENABLED": "true", "DEV_SAMPLE_DATA": "true", "DEV_SAMPLE_USERS_FILE": ""}, true},
 	} {
 		_, err := load(func(key string) (string, bool) { v, ok := test.env[key]; return v, ok })
 		if (err != nil) != test.wantError {
